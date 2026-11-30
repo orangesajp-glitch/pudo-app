@@ -618,26 +618,12 @@ function gasRowToTask(row, index){
     workDate = workDate.split("T")[0];
   }
 
-  // メール受信日（作業日の最小値に使う）。日付部分（yyyy-MM-dd）だけ取り出す
-  let mailDateOnly = "";
-  if(mailDate){
-    const d = new Date(mailDate);
-    if(!isNaN(d.getTime())){
-      // ローカル日付でyyyy-MM-dd形式に整形
-      const y = d.getFullYear();
-      const m = String(d.getMonth()+1).padStart(2,"0");
-      const dd = String(d.getDate()).padStart(2,"0");
-      mailDateOnly = `${y}-${m}-${dd}`;
-    }
-  }
-
   return {
     id: "GAS"+(row["依頼No"]||index)+"_"+index,
     依頼No: row["依頼No"] || "",
     対応: row["対応"] || "通常",
     依頼日: iraiDate,
     メール受信日時: mailDate,
-    メール受信日: mailDateOnly,
     PCJ番号: row["PCJ番号"] || "",
     ロッカー名: row["ロッカー名"] || "",
     住所: row["住所"] || "",
@@ -1306,26 +1292,12 @@ function TaskCard({task,isDup,expanded,onToggleExpand,onStatusChange,onFieldChan
           </div>
 
           <span className="field-label">作業日</span>
-          <input
-            type="date"
-            className="text-field"
-            value={task.作業日}
-            min={task.メール受信日 || undefined}
-            onChange={(e)=>{
-              const v = e.target.value;
-              // メール受信日より前の日付が入力された場合は受信日に補正する
-              if(task.メール受信日 && v && v < task.メール受信日){
-                onFieldChange("作業日", task.メール受信日);
-              } else {
-                onFieldChange("作業日", v);
-              }
-            }}
-          />
-          {task.メール受信日 && (
-            <div style={{fontSize:"11px",color:"var(--ink-soft)",marginTop:"-4px",marginBottom:"8px"}}>
-              ※依頼メール受信日（{formatDateJp(task.メール受信日)}）より前の日付は設定できません
-            </div>
-          )}
+          <div className="text-field" style={{background:"#F4F1EA",color:"var(--ink)"}}>
+            {task.status==="未着手"||task.status==="部材待ち"||task.status==="保留" ? "（作業開始を押すと記録されます）" : formatDateJp(task.作業日)}
+          </div>
+          <div style={{fontSize:"11px",color:"var(--ink-soft)",marginTop:"-4px",marginBottom:"8px"}}>
+            ※作業日は「作業開始」を押した日が自動で入ります
+          </div>
 
           <span className="field-label">到着時の状況</span>
           <textarea
