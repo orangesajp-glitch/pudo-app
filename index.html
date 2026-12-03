@@ -179,6 +179,7 @@
     box-shadow:0 1px 2px rgba(16,36,62,0.04);
   }
   .task-card.status-完了{opacity:0.62;}
+  .task-card.status-キャンセル{opacity:0.5;}
   .task-card.is-urgent{border-color:#F0B8A8;}
   .accent-bar{position:absolute;left:0;top:0;bottom:0;width:4px;}
   .task-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;}
@@ -226,6 +227,7 @@
   .current-status-tag.cs-保留{background:var(--red-bg);color:var(--red);}
   .current-status-tag.cs-作業中{background:var(--amber-bg);color:var(--amber);}
   .current-status-tag.cs-完了{background:var(--green-bg);color:var(--green);}
+  .current-status-tag.cs-キャンセル{background:#EDEDED;color:#6B6B6B;}
 
   .hold-btns{display:flex;gap:6px;}
   .hold-pill{
@@ -427,13 +429,14 @@ const {useState,useMemo,useRef,useEffect,useCallback} = React;
 
 /* ---------------- 設定値 ---------------- */
 const LOCKER_TYPES = ["out","in","LITE","TOYOTA V1","TOYOTA V2"];
-const STATUS_LIST = ["未着手","部材待ち","保留","作業中","完了"];
+const STATUS_LIST = ["未着手","部材待ち","保留","作業中","完了","キャンセル"];
 const STATUS_COLOR = {
   "未着手":{bar:"#A9A38A"},
   "部材待ち":{bar:"#2F6FA8"},
   "保留":{bar:"#C24B3B"},
   "作業中":{bar:"#C9881A"},
   "完了":{bar:"#1F8A5C"},
+  "キャンセル":{bar:"#9AA0A6"},
 };
 
 const todayStr = () => {
@@ -897,8 +900,10 @@ function App(){
   },[duplicateGroups]);
 
   const counts = useMemo(()=>{
-    const c = {all:tasks.length, todo:0, done:0, urgent:0, normal:0, inprogress:0};
+    const c = {all:tasks.length, todo:0, done:0, urgent:0, normal:0, inprogress:0, cancelled:0};
     tasks.forEach(t=>{
+      // キャンセルは専用カウントのみに数え、他（緊急・通常・未着手など）には含めない
+      if(t.status==="キャンセル"){ c.cancelled++; return; }
       if(t.status==="作業中") c.inprogress++;
       if(t.status!=="完了" && (t.status==="未着手"||t.status==="部材待ち"||t.status==="保留")) c.todo++;
       if(t.status==="完了") c.done++;
@@ -915,6 +920,10 @@ function App(){
     else if(filter==="urgent") list = list.filter(t=>t.対応==="緊急" && t.status!=="完了");
     else if(filter==="normal") list = list.filter(t=>t.対応==="通常" && t.status!=="完了");
     else if(filter==="done") list = list.filter(t=>t.status==="完了");
+    else if(filter==="cancelled") list = list.filter(t=>t.status==="キャンセル");
+
+    // キャンセルは「キャンセル」タブ以外には表示しない（記録は残すが通常の一覧からは隠す）
+    if(filter!=="cancelled") list = list.filter(t=>t.status!=="キャンセル");
 
     if(search.trim()){
       const q = search.trim().toLowerCase();
@@ -1106,6 +1115,7 @@ function App(){
         <div className="sortbar">
           <input className="search-input" placeholder="ロッカー名・依頼No・住所で検索" value={search} onChange={e=>setSearch(e.target.value)} />
           <button className={"tab tab-all "+(filter==="all"?"active":"")} onClick={()=>setFilter("all")}>すべて</button>
+          <button className={"tab "+(filter==="cancelled"?"active":"")} onClick={()=>setFilter("cancelled")}>キャンセル{counts.cancelled>0?`(${counts.cancelled})`:""}</button>
           <select className="sort-select" value={sortKey} onChange={e=>setSortKey(e.target.value)}>
             <option value="date_asc">依頼日↑</option>
             <option value="date_desc">依頼日↓</option>
@@ -1250,7 +1260,7 @@ function TaskCard({task,isDup,expanded,onToggleExpand,onStatusChange,onFieldChan
 
       {expanded && (
         <div className="detail-panel">
-          {task.status!=="作業中" && task.status!=="完了" && (
+          {task.status!=="作業中" && task.status!=="完了" && task.status!=="キャンセル" && (
             <button className="start-work-btn" onClick={onStartWork}>
               ▶ 作業開始
             </button>
@@ -1260,6 +1270,9 @@ function TaskCard({task,isDup,expanded,onToggleExpand,onStatusChange,onFieldChan
           )}
           {task.status==="完了" && (
             <div className="completed-banner">✅ 作業完了済み（作業日：{formatDateJp(task.作業日)}）</div>
+          )}
+          {task.status==="キャンセル" && (
+            <div className="completed-banner" style={{background:"#EDEDED",color:"#6B6B6B"}}>🚫 この依頼はキャンセルされました（記録として残しています）</div>
           )}
 
           <div className="detail-row"><div className="k">最寄センター</div><div className="v">{task.最寄センター || "-"}</div></div>
@@ -1328,9 +1341,26 @@ function TaskCard({task,isDup,expanded,onToggleExpand,onStatusChange,onFieldChan
             placeholder="現場で実施した作業内容を記入してください（完了報告に反映されます）"
           />
 
-          {task.status!=="完了" && (
+          {task.status!=="完了" && task.status!=="キャンセル" && (
             <button className="complete-work-btn" onClick={onCompleteWork}>
               ✓ 作業完了
+            </button>
+          )}
+
+          {task.status!=="完了" && task.status!=="キャンセル" && (
+            <button
+              onClick={()=>{ if(window.confirm("この依頼をキャンセルにします。よろしいですか？\n（行は削除されず、「キャンセル」として残ります）")) onStatusChange("キャンセル"); }}
+              style={{width:"100%",marginTop:10,padding:"12px",borderRadius:10,border:"1px solid #D8A9A0",background:"#fff",color:"#B05A48",fontSize:15,fontWeight:600}}
+            >
+              ✕ この依頼をキャンセル
+            </button>
+          )}
+          {task.status==="キャンセル" && (
+            <button
+              onClick={()=>onStatusChange("未着手")}
+              style={{width:"100%",marginTop:10,padding:"12px",borderRadius:10,border:"1px solid #C9CCD3",background:"#fff",color:"#5C5848",fontSize:15,fontWeight:600}}
+            >
+              ↩ キャンセルを取り消す（未着手に戻す）
             </button>
           )}
         </div>
