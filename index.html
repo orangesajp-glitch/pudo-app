@@ -445,6 +445,19 @@ const todayStr = () => {
 };
 const TODAY = todayStr();
 
+// 「作業開始」を押した“その瞬間”の日本時間の日付（YYYY-MM-DD）を返す。
+// TODAY はアプリ起動時に1回だけ計算され固定されるため、
+// ホーム画面アプリを開きっぱなしにしていると前日の日付が入ってしまう。
+// この関数は押した時点で計算し直し、端末のタイムゾーンがずれていても
+// 必ず日本（Asia/Tokyo）の当日になるようにする。
+const todayJST = () => {
+  try {
+    return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  } catch (e) {
+    return todayStr();
+  }
+};
+
 function lockerTypeClass(t){
   if(t==="out") return "type-out";
   if(t==="in") return "type-in";
@@ -983,7 +996,7 @@ function App(){
   async function startWork(id){
     const currentTask = tasks.find(t=>t.id===id);
     if(!currentTask) return;
-    const updatedTask = {...currentTask, status:"作業中", 作業日:TODAY};
+    const updatedTask = {...currentTask, status:"作業中", 作業日:todayJST()};
 
     // まずローカルのstateを更新（即座に画面に反映）
     setTasks(prev=>prev.map(t=> t.id===id ? updatedTask : t));
