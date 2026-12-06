@@ -852,16 +852,32 @@ function App(){
           const p = pending[gt.依頼No];
           if(p) return {...gt, ...p, id: gt.id};
 
-          // ローカルで「作業中」のタスクは、スプレッドシート側が
-          // まだ反映されていなくてもローカルのステータスを維持する
-          // （作業開始→GAS書き込み完了前に自動同期が走ると
-          //   「未着手」に戻ってしまう問題の対策）
           const local = localMap[gt.依頼No];
-          if(local && local.status === "作業中" && gt.status !== "作業中"){
-            return {...gt, status:"作業中", 作業日: local.作業日, id: gt.id};
+          if(!local) return gt;
+
+          const keep = {};
+
+          // サーバー側がまだ空の入力項目は、ローカルで入力済みの値を消さない。
+          // （作業開始直後の同期などで、担当・到着時状況・実施内容を入力する前の
+          //   古いサーバーデータが返り、入力済みの値を空欄で上書きしてしまう
+          //   不具合の対策。これにより、担当を入れて作業完了を押したのに
+          //   担当が空で登録される問題を防ぐ）
+          ["作業担当","到着時状況","実施内容"].forEach(f=>{
+            const sv = gt[f];
+            if((sv === undefined || sv === null || sv === "") && local[f]){
+              keep[f] = local[f];
+            }
+          });
+
+          // ローカルで「作業中」のタスクは、スプレッドシート側が
+          // まだ反映されていなくてもローカルのステータス・作業日を維持する
+          // （作業開始→GAS書き込み完了前に同期が走ると「未着手」に戻る問題の対策）
+          if(local.status === "作業中" && gt.status !== "作業中"){
+            keep.status = "作業中";
+            if(local.作業日) keep.作業日 = local.作業日;
           }
 
-          return gt;
+          return Object.keys(keep).length ? {...gt, ...keep, id: gt.id} : gt;
         });
       });
       setUsingGasData(true);
