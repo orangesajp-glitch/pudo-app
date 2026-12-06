@@ -616,6 +616,23 @@ const GAS_FIELD_MAP = {
 // アプリ→GASに書き戻す対象の項目（Webアプリ側で入力する項目のみ）
 const GAS_WRITE_FIELDS = ["ステータス","作業担当","作業日","到着時の状況","到着時写真枚数","実施した作業内容","報告用写真枚数"];
 
+// スプレッドシートの日付セルは、GAS経由でISO文字列（UTC）として返ってくる。
+// 例：日本時間の「2026-12-06」→「2026-12-05T15:00:00.000Z」。
+// これを単純に "T" で切ると前日(12-05)になってしまうため、
+// 必ず日本時間(Asia/Tokyo)の“その日”に変換して yyyy-MM-dd を返す。
+function toJstDateStr(v){
+  if(!v) return "";
+  v = String(v);
+  if(v.indexOf("T") === -1) return v; // すでに yyyy-MM-dd 形式ならそのまま
+  const d = new Date(v);
+  if(isNaN(d.getTime())) return v.split("T")[0];
+  try {
+    return d.toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  } catch(e) {
+    return v.split("T")[0];
+  }
+}
+
 /**
  * GASから取得した1行分のデータ（列名キーのオブジェクト）を、
  * アプリ内で使うタスクオブジェクトの形に変換する。
@@ -624,15 +641,9 @@ function gasRowToTask(row, index){
   const status = (row["ステータス"] || "未着手").trim() || "未着手";
   const mailDate = row["メール受信日時"] || null;
 
-  // 依頼日はISO文字列で来るので yyyy-MM-dd に整形する
-  let iraiDate = row["依頼日"] || "";
-  if(iraiDate && iraiDate.indexOf("T") !== -1){
-    iraiDate = iraiDate.split("T")[0];
-  }
-  let workDate = row["作業日"] || "";
-  if(workDate && workDate.indexOf("T") !== -1){
-    workDate = workDate.split("T")[0];
-  }
+  // 依頼日・作業日はISO文字列(UTC)で来ることがあるので、日本時間の日付に整形する
+  const iraiDate = toJstDateStr(row["依頼日"]);
+  const workDate = toJstDateStr(row["作業日"]);
 
   return {
     id: "GAS"+(row["依頼No"]||index)+"_"+index,
